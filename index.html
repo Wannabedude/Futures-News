@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NQ News Screener</title>
+<style>
+  :root {
+    --bg: #0b0e13; --panel: #131820; --line: #232a35; --text: #d7dde6; --dim: #7d8794;
+    --up: #22c55e; --down: #ef4444; --hot: #ef4444; --warm: #eab308; --accent: #60a5fa;
+    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); }
+  a { color: inherit; text-decoration: none; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 1px solid var(--line);
+           position: sticky; top: 0; background: var(--bg); z-index: 2; flex-wrap: wrap; }
+  h1 { font-size: 15px; margin: 0; letter-spacing: .04em; }
+  #clock { font-variant-numeric: tabular-nums; color: var(--dim); }
+  #status { margin-left: auto; color: var(--dim); font-size: 12px; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--up); }
+  .dot.stale { background: var(--down); }
+  button, select, input { background: var(--panel); color: var(--text); border: 1px solid var(--line);
+                          border-radius: 6px; padding: 6px 10px; font: inherit; }
+  button { cursor: pointer; } button:hover { border-color: var(--accent); }
+  #quotes { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; padding: 12px 16px; }
+  .q { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .q .l { color: var(--dim); font-size: 12px; }
+  .q .p { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .q .c { font-size: 12px; font-variant-numeric: tabular-nums; }
+  .up { color: var(--up); } .down { color: var(--down); }
+  main { display: grid; grid-template-columns: 300px 1fr; gap: 12px; padding: 0 16px 16px; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+  .panel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 0 0 8px; }
+  .ev { display: grid; grid-template-columns: 76px 1fr; gap: 2px 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+  .ev:first-of-type { border-top: 0; }
+  .ev.past { opacity: .45; }
+  .ev .t { font-variant-numeric: tabular-nums; }
+  .ev .fp { grid-column: 2; color: var(--dim); font-size: 12px; }
+  .imp-High { border-left: 3px solid var(--hot); padding-left: 6px; }
+  .imp-Medium { border-left: 3px solid var(--warm); padding-left: 6px; }
+  #next { font-size: 13px; margin-bottom: 8px; }
+  #next b { color: var(--warm); font-variant-numeric: tabular-nums; }
+  #sites a { display: block; padding: 5px 0; color: var(--accent); }
+  #filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  #filters input { flex: 1; min-width: 160px; }
+  .chip { font-size: 12px; padding: 4px 8px; }
+  .chip.off { opacity: .35; }
+  .n { display: grid; grid-template-columns: 6px 48px 1fr; gap: 10px; padding: 9px 4px; border-top: 1px solid var(--line); }
+  .n .bar { border-radius: 3px; background: var(--warm); }
+  .n.hot .bar { background: var(--hot); }
+  .n.low .bar { background: var(--line); }
+  .n.low .title { color: var(--dim); }
+  .n .t { color: var(--dim); font-variant-numeric: tabular-nums; font-size: 12px; padding-top: 2px; }
+  .n .title { font-weight: 500; }
+  .n.hot .title { font-weight: 650; }
+  .n .meta { font-size: 11px; color: var(--dim); margin-top: 3px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .b { font-weight: 700; font-size: 11px; border-radius: 4px; padding: 0 6px; }
+  .b.bull { background: #14532d; color: #86efac; } .b.bear { background: #7f1d1d; color: #fca5a5; }
+  .b.neu { color: var(--dim); border: 1px solid var(--line); }
+  #tilt { font-size: 12px; color: var(--dim); }
+  #tilt b.bull { color: var(--up); } #tilt b.bear { color: var(--down); }
+  .tag { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
+  .n.fresh { animation: flash 3s ease-out; }
+  @keyframes flash { from { background: #3b2f0b; } to { background: transparent; } }
+  #errors { color: var(--down); font-size: 12px; }
+  .empty { color: var(--dim); padding: 16px 4px; }
+  #pm { padding: 0 16px 12px; }
+  #pm .verdict { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; padding: 12px 14px; border-radius: 8px;
+                 border: 1px solid var(--line); background: var(--panel); margin-bottom: 12px; }
+  #pm .verdict b { font-size: 16px; letter-spacing: .03em; }
+  #pm .verdict.stop { border-color: var(--down); } #pm .verdict.stop b { color: var(--down); }
+  #pm .verdict.warn { border-color: var(--warm); } #pm .verdict.warn b { color: var(--warm); }
+  #pm .verdict.ok { border-color: var(--up); } #pm .verdict.ok b { color: var(--up); }
+  #pm .verdict .why { color: var(--dim); font-size: 13px; }
+  .pmgrid { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 12px; }
+  @media (max-width: 1100px) { .pmgrid { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 760px) { .pmgrid { grid-template-columns: 1fr; } }
+  .ck { display: grid; grid-template-columns: 22px 1fr; gap: 2px 6px; padding: 7px 0; border-top: 1px solid var(--line); }
+  .ck:first-of-type { border-top: 0; }
+  .ck .d { grid-column: 2; color: var(--dim); font-size: 12px; }
+  .ck.stop .h { color: var(--down); font-weight: 600; } .ck.warn .h { color: var(--warm); }
+  .step { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; margin: 10px 0 2px; }
+  .step:first-child { margin-top: 0; }
+  .lv { display: grid; grid-template-columns: 1fr auto 56px 64px; gap: 6px; padding: 4px 0; font-variant-numeric: tabular-nums; font-size: 13px; }
+  .lv.now { color: var(--accent); font-weight: 600; border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); }
+  .lv .ds { text-align: right; color: var(--dim); }
+  .ld { display: inline-block; margin: 6px 6px 0 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .plan label { display: grid; grid-template-columns: 1fr 120px; align-items: center; gap: 8px; font-size: 13px; color: var(--dim); margin: 6px 0; }
+  .plan input, .plan select { width: 100%; padding: 4px 8px; }
+  .plan textarea { width: 100%; min-height: 54px; background: var(--bg); color: var(--text); border: 1px solid var(--line);
+                   border-radius: 6px; padding: 6px 8px; font: inherit; margin-top: 6px; }
+  #planchk { font-size: 12px; margin-top: 8px; }
+  #planchk div { padding: 2px 0; }
+  #crowd { padding: 0 16px 12px; }
+  .crgrid { display: grid; grid-template-columns: 320px 1fr; gap: 12px; }
+  @media (max-width: 860px) { .crgrid { grid-template-columns: 1fr; } }
+  .meter { height: 10px; border-radius: 5px; background: var(--down); overflow: hidden; margin: 8px 0 4px; }
+  .meter i { display: block; height: 100%; background: var(--up); }
+  .crnum { display: flex; justify-content: space-between; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .crnote { color: var(--warm); font-size: 13px; margin-top: 8px; }
+  .st { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 5px 6px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .st:hover { background: var(--bg); } .st.on { background: var(--bg); outline: 1px solid var(--accent); }
+  .st .c { color: var(--dim); font-variant-numeric: tabular-nums; }
+  .cp { display: grid; grid-template-columns: 48px 1fr; gap: 10px; padding: 9px 4px; border-top: 1px solid var(--line); }
+  .cp:first-child { border-top: 0; }
+  .cp .t { color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; padding-top: 2px; }
+  .cp .x { font-size: 13px; }
+  .cp .meta { font-size: 11px; color: var(--dim); margin-top: 3px; display: flex; gap: 6px; flex-wrap: wrap; }
+  #crlinks a { color: var(--accent); font-size: 13px; margin-right: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>NQ · MNQ · ES NEWS</h1>
+  <span id="clock"></span>
+  <span id="tilt"></span>
+  <button id="alerts">🔔 Enable alerts</button>
+  <span id="status"><span class="dot" id="dot"></span><span id="upd">connecting…</span></span>
+</header>
+
+<section id="quotes"></section>
+
+<section id="pm">
+  <div class="verdict" id="pmverdict"><b>Pre-market checklist</b><span class="why">loading…</span></div>
+  <div class="pmgrid">
+    <div class="panel"><h2>Checklist · calendar → overnight → levels → context</h2><div id="pmitems"><div class="empty">loading…</div></div></div>
+    <div class="panel"><h2>Levels · MNQ (pts · $/MNQ from last)</h2><div id="pmlevels"><div class="empty">loading…</div></div>
+      <h2 style="margin-top:12px">Leaders</h2><div id="pmleaders"></div></div>
+    <div class="panel plan"><h2>Your plan · write it before 9:30</h2>
+      <label>Bias <select id="p_bias"><option value="long">Long</option><option value="short">Short</option><option value="neutral">Neutral / either</option><option value="none">No trade today</option></select></label>
+      <label>Opening range <select id="p_range"><option>5m</option><option selected>15m</option><option>30m</option></select></label>
+      <label>Entry trigger <select id="p_entry"><option>Close beyond range</option><option>Break and retest</option><option>Failed-break fade</option></select></label>
+      <label>Risk $ per trade <input id="p_risk" type="number" min="10" step="10" value="100"></label>
+      <label>Max trades <input id="p_max" type="number" min="1" value="2"></label>
+      <label>Day stop (R) <input id="p_stop" type="number" min="0.5" step="0.5" value="2"></label>
+      <label>Day cap (R) <input id="p_cap" type="number" min="0.5" step="0.5" value="3"></label>
+      <label>Cushion to loss floor $ <input id="p_cush" type="number" min="0" step="50" placeholder="eval only"></label>
+      <label>Daily loss limit $ <input id="p_dll" type="number" min="0" step="100" placeholder="eval only"></label>
+      <textarea id="p_notes" placeholder="What cancels the trade today (e.g. 10:00 ISM, gap >1 ATR, NVDA red)"></textarea>
+      <div id="planchk"></div>
+      <div style="margin-top:8px"><button id="p_copy">Copy plan</button></div>
+    </div>
+  </div>
+</section>
+
+<section id="crowd">
+  <div class="crgrid">
+    <div class="panel"><h2>Crowd · how traders are leaning</h2>
+      <div id="crsum"><div class="empty">loading StockTwits / Reddit…</div></div>
+      <h2 style="margin-top:14px">Strategies being discussed</h2>
+      <div id="crstrats"></div>
+      <div id="crlinks" style="margin-top:12px"></div>
+      <div id="crerr" style="color:var(--down);font-size:12px;margin-top:8px"></div>
+    </div>
+    <div class="panel"><div id="crfilters" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <select id="crlean"><option value="">All leans</option><option value="1">▲ Bullish</option><option value="-1">▼ Bearish</option></select>
+        <select id="crsrc"><option value="">All sources</option></select>
+        <span id="crstrat" style="font-size:12px;color:var(--dim);align-self:center"></span></div>
+      <div id="crposts"></div><div style="margin-top:8px"><button id="crmore">Show more</button></div></div>
+  </div>
+</section>
+
+<main>
+  <aside>
+    <div class="panel">
+      <h2>USD events this week · ForexFactory</h2>
+      <div id="next"></div>
+      <div id="cal"><div class="empty">loading…</div></div>
+    </div>
+    <div class="panel">
+      <h2>Sites</h2>
+      <div id="sites"></div>
+    </div>
+    <div id="errors"></div>
+  </aside>
+
+  <section class="panel">
+    <div id="filters">
+      <select id="min">
+        <option value="hot">🔴 High impact only</option>
+        <option value="show" selected>🟡 Relevant to NQ</option>
+        <option value="all">Everything</option>
+      </select>
+      <select id="dir">
+        <option value="">Bull + Bear + neutral</option>
+        <option value="1">▲ Bullish only</option>
+        <option value="-1">▼ Bearish only</option>
+      </select>
+      <input id="q" type="search" placeholder="Filter headlines… (e.g. nvda, fed, cpi)">
+      <span id="srcs"></span>
+    </div>
+    <div id="news"><div class="empty">loading feeds…</div></div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeUrl = u => /^https?:\/\//i.test(u) ? u : "#";
+const etTime = d => d.toLocaleTimeString("en-US", {timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hour12: false});
+const SITE_NAMES = {"forexfactory": "ForexFactory calendar", "financialjuice": "FinancialJuice", "cmegroup": "CME FedWatch",
+                    "investing": "Earnings calendar", "finviz": "Finviz futures", "tradingview": "TradingView MNQ"};
+
+let data = null, seen = null, offSrc = new Set(JSON.parse(localStorageGet("offSrc") || "[]"));
+function localStorageGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
+function localStorageSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
+
+// --- alerts: browser notification + short beep for new 🔴 items
+let alertsOn = false;
+$("alerts").onclick = async () => {
+  if ("Notification" in window) await Notification.requestPermission();
+  alertsOn = true; $("alerts").textContent = "🔔 Alerts on"; beep();
+};
+function beep() {
+  try {
+    const a = new AudioContext(), o = a.createOscillator(), g = a.createGain();
+    o.frequency.value = 880; g.gain.value = .08; o.connect(g).connect(a.destination);
+    o.start(); o.stop(a.currentTime + .18);
+  } catch {}
+}
+
+function renderQuotes() {
+  $("quotes").innerHTML = data.quotes.map(q => {
+    if (q.px == null) return `<div class="q"><div class="l">${esc(q.label)}</div><div class="p">—</div></div>`;
+    const cls = q.chg >= 0 ? "up" : "down", sign = q.chg >= 0 ? "+" : "";
+    return `<div class="q"><div class="l">${esc(q.label)}</div>
+      <div class="p">${q.px.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2})}</div>
+      <div class="c ${cls}">${sign}${q.chg.toFixed(2)} (${sign}${q.pct.toFixed(2)}%)</div></div>`;
+  }).join("");
+}
+
+function renderCal() {
+  const now = Date.now();
+  $("cal").innerHTML = data.calendar.length ? data.calendar.map(e => {
+    const t = new Date(e.ts);
+    return `<div class="ev imp-${esc(e.impact)} ${t < now ? "past" : ""}">
+      <span class="t">${t.toLocaleDateString("en-US", {timeZone: "America/New_York", weekday: "short"})} ${etTime(t)}</span><span>${esc(e.title)}</span>
+      <span class="fp">f ${esc(e.forecast || "–")} · p ${esc(e.previous || "–")}</span></div>`;
+  }).join("") : `<div class="empty">No medium/high USD events this week</div>`;
+}
+
+function renderNext() {
+  if (!data) return;
+  const nxt = data.calendar.find(e => new Date(e.ts) > Date.now());
+  if (!nxt) return $("next").innerHTML = "";
+  const s = Math.floor((new Date(nxt.ts) - Date.now()) / 1000);
+  const hms = [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(x => String(x).padStart(2, "0")).join(":");
+  $("next").innerHTML = `Next: ${esc(nxt.title)} in <b>${hms}</b>`;
+}
+
+function renderSites() {
+  $("sites").innerHTML = data.sites.map(u => {
+    const name = Object.entries(SITE_NAMES).find(([k]) => u.includes(k))?.[1] || new URL(u).hostname;
+    return `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">↗ ${esc(name)}</a>`;
+  }).join("");
+}
+
+function renderSources() {
+  const srcs = [...new Set(data.news.map(n => n.src))].sort();
+  $("srcs").innerHTML = srcs.map(s =>
+    `<button class="chip ${offSrc.has(s) ? "off" : ""}" data-src="${esc(s)}">${esc(s)}</button>`).join(" ");
+  $("srcs").querySelectorAll(".chip").forEach(b => b.onclick = () => {
+    const s = b.dataset.src; offSrc.has(s) ? offSrc.delete(s) : offSrc.add(s);
+    localStorageSet("offSrc", JSON.stringify([...offSrc])); renderSources(); renderNews();
+  });
+}
+
+const BADGE = {"1": `<span class="b bull">▲ BULL</span>`, "-1": `<span class="b bear">▼ BEAR</span>`, "0": `<span class="b neu">NEUTRAL</span>`};
+
+// net tilt of NQ-relevant headlines over the last 2h
+function renderTilt() {
+  const cut = Date.now() - 2 * 3600e3, recent = data.news.filter(n => n.score >= data.show && new Date(n.ts) > cut);
+  const up = recent.filter(n => n.bias > 0).length, dn = recent.filter(n => n.bias < 0).length;
+  const lean = up > dn ? `<b class="bull">BULLISH</b>` : dn > up ? `<b class="bear">BEARISH</b>` : "<b>MIXED</b>";
+  $("tilt").innerHTML = `2h news tilt: ${lean} · ▲${up} ▼${dn}`;
+}
+
+function renderNews(fresh = new Set()) {
+  const mode = $("min").value, q = $("q").value.trim().toLowerCase();
+  const min = mode === "hot" ? data.hot : mode === "show" ? data.show : -Infinity;
+  const dir = $("dir").value;
+  const rows = data.news.filter(n => n.score >= min && (!dir || n.bias == dir) && !offSrc.has(n.src) && (!q || n.title.toLowerCase().includes(q))).slice(0, 300);
+  $("news").innerHTML = rows.length ? rows.map(n => {
+    const cls = n.score >= data.hot ? "hot" : n.score >= data.show ? "" : "low";
+    return `<a class="n ${cls} ${fresh.has(n.link) ? "fresh" : ""}" href="${esc(safeUrl(n.link))}" target="_blank" rel="noopener">
+      <span class="bar"></span><span class="t">${etTime(new Date(n.ts))}</span>
+      <span><div class="title">${esc(n.title)}</div>
+      <div class="meta">${BADGE[n.bias]}<span>${esc(n.src)}</span><span>score ${n.score}</span>${n.tags.map(t => `<span class="tag">${esc(t)}</span>`).join("")}</div></span></a>`;
+  }).join("") : `<div class="empty">Nothing matches.</div>`;
+}
+
+async function poll() {
+  try {
+    data = await (await fetch("/api")).json();
+    const fresh = new Set();
+    if (seen) for (const n of data.news) if (!seen.has(n.link)) {
+      fresh.add(n.link);
+      if (alertsOn && n.score >= data.hot) {
+        beep();
+        if (Notification.permission === "granted") new Notification(n.src, {body: n.title});
+      }
+    }
+    seen = new Set(data.news.map(n => n.link));
+    renderQuotes(); renderCal(); renderSites(); renderSources(); renderNews(fresh); renderNext(); renderTilt(); renderPM(); renderCrowd();
+    $("errors").innerHTML = data.errors.map(esc).join("<br>");
+    const age = data.updated ? (Date.now() - new Date(data.updated)) / 1000 : Infinity;
+    $("dot").classList.toggle("stale", age > 60);
+    $("upd").textContent = data.updated ? `updated ${etTime(new Date(data.updated))} ET` : "first fetch…";
+  } catch (e) {
+    $("dot").classList.add("stale"); $("upd").textContent = "server offline";
+  }
+}
+
+// --- pre-market checklist + plan (plan fields saved per session day in localStorage)
+const LVL_ICON = {stop: "⛔", warn: "⚠️", info: "•", ok: "✅"};
+const STEP = {1: "1 · Calendar", 2: "2 · Overnight", 3: "3 · Levels", 4: "4 · Context"};
+const PF = ["bias", "range", "entry", "risk", "max", "stop", "cap", "cush", "dll", "notes"];
+const fmt = (x, d = 2) => x == null ? "—" : Number(x).toLocaleString("en-US", {minimumFractionDigits: d, maximumFractionDigits: d});
+let planDay = null;
+
+function renderPM() {
+  const pm = data.premarket;
+  if (!pm) return;
+  const cls = pm.verdict.startsWith("STAND") ? "stop" : pm.verdict.startsWith("TRADE WITH") ? "warn" : "ok";
+  const day = new Date(pm.day + "T12:00:00").toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric"});
+  $("pmverdict").className = "verdict " + cls;
+  $("pmverdict").innerHTML = `<b>${esc(pm.verdict)}</b><span>for ${esc(day)}</span>
+    <span>Suggested bias: <b style="font-size:14px" class="${pm.bias === "long" ? "up" : pm.bias === "short" ? "down" : ""}">${esc(pm.bias.toUpperCase())}</b></span>
+    <span class="why">${esc(pm.bias_why)} · updated ${etTime(new Date(pm.generated))} ET</span>`;
+  let cur = null, h = "";
+  for (const i of pm.items) {
+    if (i.step !== cur) { cur = i.step; h += `<div class="step">${STEP[cur] || ""}</div>`; }
+    h += `<div class="ck ${i.lvl}"><span>${LVL_ICON[i.lvl]}</span><span class="h">${esc(i.title)}</span>${i.detail ? `<span class="d">${esc(i.detail)}</span>` : ""}</div>`;
+  }
+  if (pm.errors?.length) h += `<div class="step">Data issues</div>` + pm.errors.map(e => `<div class="d" style="color:var(--down);font-size:12px">${esc(e)}</div>`).join("");
+  $("pmitems").innerHTML = h;
+  const MNQ_PT = 2;  // $ per point, 1 MNQ
+  let lv = "", placed = false;
+  for (const L of pm.levels) {
+    if (!placed && pm.last != null && L.px < pm.last) { lv += `<div class="lv now"><span>Last</span><span>${fmt(pm.last)}</span><span></span><span class="ds"></span></div>`; placed = true; }
+    lv += `<div class="lv"><span>${esc(L.name)}</span><span>${fmt(L.px)}</span><span class="ds">${L.dist == null ? "" : (L.dist > 0 ? "+" : "") + Math.round(L.dist)}</span><span class="ds">${L.dist == null ? "" : "$" + Math.round(Math.abs(L.dist) * MNQ_PT).toLocaleString()}</span></div>`;
+  }
+  if (!placed && pm.last != null) lv += `<div class="lv now"><span>Last</span><span>${fmt(pm.last)}</span><span></span><span class="ds"></span></div>`;
+  if (pm.atr) lv += `<div class="d" style="color:var(--dim);font-size:12px;margin-top:6px">Daily ATR ${Math.round(pm.atr)} pts ($${Math.round(pm.atr * MNQ_PT).toLocaleString()}/MNQ) · trend ${esc(pm.trend || "?")}</div>`;
+  $("pmlevels").innerHTML = lv || `<div class="empty">No level data</div>`;
+  $("pmleaders").innerHTML = (pm.leaders || []).map(x => x.px == null ? `<span class="ld">${esc(x.sym)} —</span>`
+    : `<span class="ld ${x.pct >= 0 ? "up" : "down"}">${esc(x.sym)} ${x.pct >= 0 ? "+" : ""}${x.pct.toFixed(1)}%</span>`).join("");
+  if (planDay !== pm.day) loadPlan(pm);
+  checkPlan();
+}
+
+function loadPlan(pm) {
+  planDay = pm.day;
+  const saved = JSON.parse(localStorageGet("plan:" + pm.day) || "null") || JSON.parse(localStorageGet("plan:last") || "{}");
+  for (const k of PF) if (saved[k] != null && k !== "bias" && k !== "notes") $("p_" + k).value = saved[k];
+  $("p_bias").value = (saved.day === pm.day && saved.bias) || pm.bias;
+  $("p_notes").value = saved.day === pm.day ? (saved.notes || "") : "";
+}
+function savePlan() {
+  if (!planDay) return;
+  const o = {day: planDay}; for (const k of PF) o[k] = $("p_" + k).value;
+  localStorageSet("plan:" + planDay, JSON.stringify(o)); localStorageSet("plan:last", JSON.stringify(o)); checkPlan();
+}
+function checkPlan() {
+  const pm = data?.premarket; if (!pm) return;
+  const risk = +$("p_risk").value || 0, cush = $("p_cush").value === "" ? null : +$("p_cush").value,
+        dll = $("p_dll").value === "" ? null : +$("p_dll").value, stopR = +$("p_stop").value || 0, out = [];
+  if ($("p_bias").value === "none") out.push(["ok", "No trade planned. Sitting out is a valid plan."]);
+  if (pm.verdict.startsWith("STAND")) out.push(["stop", "Checklist says stand aside at the open."]);
+  if (cush != null && cush < 2 * risk) out.push(["stop", `Cushion $${cush} is under 2x your risk ($${2 * risk}). Skip or cut size.`]);
+  if (dll != null && risk * stopR > dll) out.push(["stop", `Day stop (${stopR}R = $${risk * stopR}) exceeds your daily loss limit $${dll}.`]);
+  if (dll != null && risk > dll / 5) out.push(["warn", `Risk per trade is over 1/5 of your daily limit.`]);
+  if (pm.bias !== "neutral" && ["long", "short"].includes($("p_bias").value) && $("p_bias").value !== pm.bias)
+    out.push(["warn", `Your bias (${$("p_bias").value}) is against the suggested ${pm.bias}. Be pickier.`]);
+  if (risk) out.push(["info", `$${risk} risk = max stop ${Math.floor(risk / 2)} pts on 1 MNQ, ${Math.floor(risk / 4)} pts on 2, ${Math.floor(risk / 6)} pts on 3 ($2/pt). Size to the stop, never widen it.`]);
+  if (!out.some(x => x[0] === "stop" || x[0] === "warn")) out.push(["ok", "Plan passes the skip rules."]);
+  $("planchk").innerHTML = out.map(([l, t]) => `<div class="${l === "stop" ? "down" : l === "warn" ? "" : "dim"}" style="${l === "warn" ? "color:var(--warm)" : l === "info" ? "color:var(--dim)" : ""}">${LVL_ICON[l]} ${esc(t)}</div>`).join("");
+}
+PF.forEach(k => { $("p_" + k).oninput = $("p_" + k).onchange = savePlan; });
+$("p_copy").onclick = () => {
+  const pm = data?.premarket, v = k => $("p_" + k).value;
+  const lv = (pm?.levels || []).map(L => `${L.name} ${fmt(L.px)}`).join(" | ");
+  const t = `NQ/MNQ plan ${pm?.day || ""}: ${pm?.verdict || ""}\nBias ${v("bias")} (suggested ${pm?.bias}: ${pm?.bias_why})\n` +
+    `Range ${v("range")}, entry ${v("entry")}, risk $${v("risk")}/trade, max ${v("max")} trades, stop -${v("stop")}R, cap +${v("cap")}R` +
+    (v("cush") ? `, cushion $${v("cush")}` : "") + `\nLevels: ${lv}\n` +
+    (pm?.items || []).filter(i => i.lvl === "stop" || i.lvl === "warn").map(i => `${LVL_ICON[i.lvl]} ${i.title}`).join("\n") +
+    (v("notes") ? `\nCancels: ${v("notes")}` : "");
+  navigator.clipboard?.writeText(t); $("p_copy").textContent = "Copied"; setTimeout(() => $("p_copy").textContent = "Copy plan", 1500);
+};
+
+// --- crowd: StockTwits / Reddit / (X with API key)
+let crStrat = null, crLimit = 40;
+const ago = iso => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 60 ? m + "m" : m < 1440 ? Math.round(m / 60) + "h" : Math.round(m / 1440) + "d"; };
+function renderCrowd() {
+  const c = data.crowd;
+  if (!c) return;
+  const s = c.summary;
+  $("crsum").innerHTML = s.bull_pct == null ? `<div class="empty">No leaning posts yet (${s.n} posts in ${s.hours}h)</div>` :
+    `<div class="meter"><i style="width:${s.bull_pct}%"></i></div>
+     <div class="crnum"><span class="up">▲ ${s.bull_pct}% bullish</span><span class="down">▼ ${100 - s.bull_pct}% bearish</span></div>
+     <div class="crnum" style="margin-top:4px"><span>${s.leaning} leaning of ${s.n} posts · last ${s.hours}h</span>
+     <span>${Object.entries(s.by_source).map(([k, v]) => esc(k) + " " + v).join(" · ")}</span></div>` +
+    (s.note ? `<div class="crnote">⚠️ ${esc(s.note)}</div>` : `<div class="crnum" style="margin-top:8px">Context only, not a signal.</div>`);
+  $("crstrats").innerHTML = s.strategies.length ? s.strategies.map(([n, k]) =>
+    `<div class="st ${crStrat === n ? "on" : ""}" data-s="${esc(n)}"><span>${esc(n)}</span><span class="c">${k}</span></div>`).join("")
+    : `<div class="empty">No strategy mentions yet</div>`;
+  $("crstrats").querySelectorAll(".st").forEach(el => el.onclick = () => { crStrat = crStrat === el.dataset.s ? null : el.dataset.s; renderCrowd(); });
+  $("crlinks").innerHTML = (c.x_enabled ? "" : `<a href="${esc(c.x_live)}" target="_blank" rel="noopener">↗ X live search</a>`) +
+    `<a href="https://stocktwits.com/symbol/QQQ" target="_blank" rel="noopener">↗ StockTwits</a>` +
+    `<a href="https://www.reddit.com/r/FuturesTrading/new/" target="_blank" rel="noopener">↗ r/FuturesTrading</a>`;
+  $("crerr").innerHTML = c.errors.map(esc).join("<br>");
+  const srcs = [...new Set(c.posts.map(p => p.src))].sort(), sel = $("crsrc").value;
+  $("crsrc").innerHTML = `<option value="">All sources</option>` + srcs.map(x => `<option ${x === sel ? "selected" : ""}>${esc(x)}</option>`).join("");
+  const ln = $("crlean").value;
+  const rows = c.posts.filter(p => (!ln || p.lean == ln) && (!sel || p.src === sel) && (!crStrat || p.strats.includes(crStrat)));
+  $("crstrat").innerHTML = crStrat ? `Strategy: <b>${esc(crStrat)}</b> (click again to clear)` : "";
+  $("crposts").innerHTML = rows.length ? rows.slice(0, crLimit).map(p =>
+    `<a class="cp" href="${esc(safeUrl(p.link))}" target="_blank" rel="noopener"><span class="t">${ago(p.ts)}</span>
+      <span><div class="x">${esc(p.title || p.text)}</div><div class="meta">${BADGE[p.lean]}${p.tagged ? `<span class="tag">self-tagged</span>` : ""}
+      <span>${esc(p.src)}</span><span>@${esc(p.author)}</span>${p.likes ? `<span>♥ ${p.likes}</span>` : ""}
+      ${p.strats.map(t => `<span class="tag">${esc(t)}</span>`).join("")}</div></span></a>`).join("") : `<div class="empty">Nothing matches.</div>`;
+  $("crmore").style.display = rows.length > crLimit ? "" : "none";
+}
+$("crlean").onchange = $("crsrc").onchange = () => { crLimit = 40; renderCrowd(); };
+$("crmore").onclick = () => { crLimit += 40; renderCrowd(); };
+
+$("min").onchange = $("dir").onchange = () => renderNews();
+$("q").oninput = () => renderNews();
+setInterval(() => {
+  $("clock").textContent = new Date().toLocaleTimeString("en-US", {timeZone: "America/New_York", hour12: false}) + " ET";
+  renderNext();
+}, 1000);
+poll(); setInterval(poll, 10000);
+</script>
+</body>
+</html>
